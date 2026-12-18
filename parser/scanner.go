@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -520,6 +521,15 @@ func classifyRecord(
 	return StatusSuperseded
 }
 
+func refreshHandleSize(fh FileHandle, size int64) int64 {
+	if st, ok := fh.(interface{ Stat() (os.FileInfo, error) }); ok {
+		if info, err := st.Stat(); err == nil && info.Mode().IsRegular() && info.Size() >= 0 {
+			return info.Size()
+		}
+	}
+	return size
+}
+
 func scanSingleFile(
 	ctx context.Context,
 	store Store,
@@ -535,6 +545,13 @@ func scanSingleFile(
 		return nil
 	}
 	defer fh.Close()
+
+	// Refresh live size for mutable WAL files so stores that cache directory
+	// entry sizes do not truncate active appends, while keeping caller-supplied
+	// bounds intact for immutable SSTables.
+	if f.fileType == "log" {
+		size = refreshHandleSize(fh, size)
+	}
 
 	if !useSnap {
 		f.snapSize = size
@@ -618,6 +635,7 @@ func readSmallFile(store Store, name string, maxBytes int64, warn *warningTracke
 		return nil, false
 	}
 	defer fh.Close()
+	size = refreshHandleSize(fh, size)
 	if size < 0 || size > maxBytes {
 		warn.emit("FILE_TOO_LARGE", 0, fmt.Sprintf("%s size %d exceeds %d", name, size, maxBytes))
 		return nil, false
@@ -644,6 +662,7 @@ func openAndParseManifest(
 		return &ManifestState{ManifestFile: name, ActiveFiles: make(map[uint64]int), Indeterminate: true}
 	}
 	defer fh.Close()
+	size = refreshHandleSize(fh, size)
 
 	st, err := parseManifestInternal(ctx, fh, size, name, opts, mWarn)
 	if st == nil {

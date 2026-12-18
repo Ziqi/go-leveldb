@@ -425,6 +425,10 @@ func runSingleFile(
 	}
 	defer f.Close()
 
+	if info, sErr := f.Stat(); sErr == nil && info.Mode().IsRegular() && info.Size() >= 0 {
+		size = info.Size()
+	}
+
 	base := filepath.Base(path)
 	if base == "CURRENT" {
 		if size < 0 || size > 4096 {
