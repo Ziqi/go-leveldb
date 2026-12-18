@@ -381,7 +381,7 @@ func WalkStore(
 					activeIncomplete = true
 					return nil
 				}
-				k := string(rec.Key)
+				k := reconcileKey(rec.Key, mState.Comparator)
 				cand := winnerCoord{
 					present:    true,
 					seq:        rec.Sequence,
@@ -439,7 +439,7 @@ func WalkStore(
 			if f.hasSnap && f.size < f.snapSize {
 				fileShrank = true
 			}
-			rec.Status = classifyRecord(rec, opts.RawOnly, mState.Indeterminate, activeIncomplete || fileShrank, winners)
+			rec.Status = classifyRecord(rec, opts.RawOnly, mState.Indeterminate, activeIncomplete || fileShrank, mState.Comparator, winners)
 			summary.RecordsEmitted++
 			if emit != nil {
 				if cbErr := emit(rec); cbErr != nil {
@@ -465,11 +465,19 @@ func WalkStore(
 	return summary, nil
 }
 
+func reconcileKey(key []byte, comparator string) string {
+	if comparator == "idb_cmp1" {
+		return string(CanonicalizeIDBKey(key))
+	}
+	return string(key)
+}
+
 func classifyRecord(
 	rec Record,
 	rawOnly bool,
 	manifestIndeterminate bool,
 	activeIncomplete bool,
+	comparator string,
 	winners map[string]winnerCoord,
 ) LivenessStatus {
 	if rawOnly {
@@ -484,7 +492,7 @@ func classifyRecord(
 	if !rec.CRCValid || !rec.SequenceValid || (rec.Type != RecordTypeValue && rec.Type != RecordTypeDeletion) {
 		return StatusIndeterminate
 	}
-	w, ok := winners[string(rec.Key)]
+	w, ok := winners[reconcileKey(rec.Key, comparator)]
 	if !ok || !w.present {
 		return StatusIndeterminate
 	}
