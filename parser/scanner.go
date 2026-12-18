@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -535,6 +536,14 @@ func scanSingleFile(
 		return nil
 	}
 	defer fh.Close()
+
+	// Refresh live size from the open descriptor when supported so active WAL
+	// files opened through stores that cache directory sizes are not truncated.
+	if st, ok := fh.(interface{ Stat() (os.FileInfo, error) }); ok {
+		if info, sErr := st.Stat(); sErr == nil && info.Mode().IsRegular() && info.Size() >= 0 {
+			size = info.Size()
+		}
+	}
 
 	if !useSnap {
 		f.snapSize = size

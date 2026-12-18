@@ -1,0 +1,26 @@
+name: Go Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cross-OS test graph check
+        shell: bash
+        run: |
+          GOOS=linux go list -test ./...
+          GOOS=windows go list -test ./...
+      - name: Test
+        run: go test -race -v ./...
